@@ -34,11 +34,11 @@ services:
       - key: PERSONAL_ALERT_EMAIL
         value: "contact@aurie.site"
       - key: CORS_ORIGIN
-        value: https://aurie.onrender.com
+        value: https://aurie-9r79.onrender.com
       - key: APP_URL
-        value: https://aurie.onrender.com
+        value: https://aurie-9r79.onrender.com
       - key: API_URL
-        value: https://aurie-api.onrender.com
+        value: https://aurie-api-jy0z.onrender.com
 
   - type: web
     name: aurie
@@ -62,6 +62,6 @@ services:
         value: public, max-age=31536000, immutable
     envVars:
       - key: VITE_API_URL
-        value: https://aurie-api.onrender.com/api
+        value: https://aurie-api-jy0z.onrender.com/api
       - key: VITE_SITE_URL
-        value: https://aurie.onrender.com
+        value: https://aurie-9r79.onrender.com
