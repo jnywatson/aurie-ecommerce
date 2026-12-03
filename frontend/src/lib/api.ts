@@ -59,6 +59,9 @@ export async function apiRequest<T>(
 
   const response = await fetch(`${API_BASE}${path}`, {
     ...rest,
+    // Les données du catalogue et de l'administration doivent toujours refléter
+    // les dernières écritures en base, même après un rafraîchissement du navigateur.
+    cache: rest.cache ?? 'no-store',
     headers,
     credentials: 'include',
   });

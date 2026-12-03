@@ -84,6 +84,15 @@ export function createApp() {
     })
   );
 
+  // Les réponses API contiennent des données dynamiques (dont le catalogue).
+  // Évite qu'un navigateur ou un proxy ne serve une ancienne liste de produits.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
   // Journalisation requêtes
   app.use((req, res, next) => {
     const start = Date.now();
