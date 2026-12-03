@@ -52,7 +52,6 @@ export class FeexPayProvider implements PaymentProvider {
     const missing: string[] = [];
     if (!env.FEEXPAY_API_KEY) missing.push('FEEXPAY_API_KEY');
     if (!env.FEEXPAY_SHOP_ID) missing.push('FEEXPAY_SHOP_ID');
-    if (!env.FEEXPAY_WEBHOOK_SECRET) missing.push('FEEXPAY_WEBHOOK_SECRET');
 
     return {
       id: this.id,
@@ -62,7 +61,7 @@ export class FeexPayProvider implements PaymentProvider {
       mode: this.isApiConfigured() && env.PAYMENT_MODE === 'live' ? 'live' : 'sandbox',
       missingEnvVars: missing,
       description:
-        'Passerelle unique AURIE au Bénin (MTN Mobile Money, Moov Money, Celtiis Cash). Configurez FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET dans .env.',
+        'Passerelle unique AURIE au Bénin (MTN Mobile Money, Moov Money, Celtiis Cash). Configurez FEEXPAY_API_KEY et FEEXPAY_SHOP_ID dans .env.',
     };
   }
 
@@ -204,9 +203,7 @@ export class FeexPayProvider implements PaymentProvider {
     rawBody: string,
     headers: Record<string, string | string[] | undefined>
   ): boolean {
-    const secret =
-      env.FEEXPAY_WEBHOOK_SECRET ||
-      (env.PAYMENT_MODE === 'sandbox' ? env.SANDBOX_WEBHOOK_SECRET : '');
+    const secret = env.PAYMENT_MODE === 'sandbox' ? env.SANDBOX_WEBHOOK_SECRET : '';
     if (!secret) return false;
 
     const rawSig =

@@ -350,6 +350,56 @@ export async function handleProviderWebhook(params: {
     throw new AppError(404, 'Prestataire de paiement inconnu.', 'UNKNOWN_PROVIDER');
   }
 
+  const event = provider.parseWebhookPayload(params.parsedBody);
+  if (!event) {
+    throw new AppError(400, 'Payload webhook non reconnu.', 'INVALID_WEBHOOK_PAYLOAD');
+  }
+
+  if (params.providerId === 'feexpay' && env.PAYMENT_MODE === 'live') {
+    const transaction = await prisma.paymentTransaction.findUnique({
+      where: { providerReference: event.providerReference },
+      include: { order: true },
+    });
+    if (!transaction || transaction.provider !== 'feexpay') {
+      throw new AppError(404, 'Transaction FeexPay introuvable.', 'TRANSACTION_NOT_FOUND');
+    }
+
+    // FeexPay ne requiert pas de secret webhook : le payload reçu n'est jamais cru.
+    // Le statut et le montant sont relus directement auprès de l'API FeexPay avec la clé privée.
+    const verification = await provider.verifyPaymentServerSide(event.providerReference);
+    if (!verification.verifiedServerSide) {
+      throw new AppError(
+        502,
+        verification.failureReason || 'Impossible de vérifier le paiement auprès de FeexPay.',
+        'FEEXPAY_VERIFICATION_UNAVAILABLE'
+      );
+    }
+
+    if (verification.status !== PaymentStatus.PAID && verification.status !== PaymentStatus.FAILED) {
+      logger.info('FeexPay webhook received while transaction is still pending', {
+        providerReference: event.providerReference,
+      });
+      return { transaction, order: transaction.order, alreadyProcessed: false, pending: true };
+    }
+
+    if (verification.status === PaymentStatus.PAID && typeof verification.amountFcfa !== 'number') {
+      throw new AppError(
+        502,
+        'FeexPay n’a pas retourné le montant vérifié de la transaction.',
+        'FEEXPAY_AMOUNT_UNAVAILABLE'
+      );
+    }
+
+    const verifiedResult = await applyVerifiedPaymentStatus({
+      providerReference: event.providerReference,
+      newStatus: verification.status,
+      verifiedAmountFcfa: verification.amountFcfa,
+      failureReason: verification.failureReason,
+      webhookPayload: verification.rawResponse,
+    });
+    return { ...verifiedResult, pending: false };
+  }
+
   const isSignatureValid = provider.verifyWebhookSignature(params.rawBody, params.headers);
   if (!isSignatureValid) {
     logger.warn('Rejected payment webhook with invalid signature', {
@@ -358,18 +408,14 @@ export async function handleProviderWebhook(params: {
     throw new AppError(401, 'Signature webhook invalide.', 'INVALID_WEBHOOK_SIGNATURE');
   }
 
-  const event = provider.parseWebhookPayload(params.parsedBody);
-  if (!event) {
-    throw new AppError(400, 'Payload webhook non reconnu.', 'INVALID_WEBHOOK_PAYLOAD');
-  }
-
-  return applyVerifiedPaymentStatus({
+  const signedResult = await applyVerifiedPaymentStatus({
     providerReference: event.providerReference,
     newStatus: event.status,
     verifiedAmountFcfa: event.amountFcfa,
     failureReason: event.failureReason,
     webhookPayload: event.rawPayload,
   });
+  return { ...signedResult, pending: false };
 }
 
 export function getPaymentMethodsSummary(enabledConfig: unknown) {

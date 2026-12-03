@@ -68,8 +68,8 @@ router.post(
 );
 
 /**
- * Réception des webhooks signés FeexPay Bénin.
- * Vérifie strictement la signature HMAC avant toute mise à jour.
+ * Réception des webhooks FeexPay Bénin.
+ * En live, le statut est revérifié avec l'API FeexPay; aucun secret webhook n'est requis.
  */
 router.post(
   '/webhook/:provider',
@@ -88,6 +88,7 @@ router.post(
     res.json({
       received: true,
       alreadyProcessed: result.alreadyProcessed,
+      pending: result.pending,
       orderNumber: result.order.orderNumber,
       paymentStatus: result.transaction.status,
     });

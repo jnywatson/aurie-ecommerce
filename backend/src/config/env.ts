@@ -24,7 +24,6 @@ const envSchema = z.object({
   PAYMENT_DEFAULT_PROVIDER: z.string().default('feexpay'),
   FEEXPAY_API_KEY: z.string().optional().default(''),
   FEEXPAY_SHOP_ID: z.string().optional().default(''),
-  FEEXPAY_WEBHOOK_SECRET: z.string().optional().default(''),
   FEEXPAY_ENV: z.enum(['sandbox', 'live']).default('sandbox'),
   SANDBOX_WEBHOOK_SECRET: z.string().default('aurie-sandbox-webhook-secret-local'),
   // Resend — alerte silencieuse vers email personnel derrière le bouton WhatsApp

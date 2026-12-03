@@ -14,6 +14,7 @@ const router = Router();
 const createOrderSchema = z.object({
   customerName: z.string().min(2, 'Nom complet requis').max(120),
   customerPhone: z.string().min(8, 'Téléphone requis').max(25),
+  paymentPhoneNumber: z.string().max(25).optional().nullable(),
   customerEmail: z.string().email('Email invalide').optional().nullable().or(z.literal('')),
   deliveryAddress: z.string().min(4, 'Adresse de livraison requise').max(250),
   city: z.string().min(2, 'Ville requise').max(80),
@@ -48,7 +49,7 @@ router.post(
     const payment = await initiateOrderPayment({
       orderId: order.id,
       idempotencyKey: req.body.idempotencyKey,
-      phoneNumber: order.customerPhone,
+      phoneNumber: req.body.paymentPhoneNumber || order.customerPhone,
     });
 
     const settings = await prisma.storeSettings.findUnique({ where: { id: 'default' } });

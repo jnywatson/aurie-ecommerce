@@ -44,7 +44,7 @@ export function createApp() {
     })
   );
 
-  // Parsing JSON avec capture rawBody pour vérification HMAC des webhooks
+  // Capture rawBody pour la vérification HMAC des webhooks de sandbox.
   app.use(
     express.json({
       limit: '2mb',

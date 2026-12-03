@@ -47,6 +47,7 @@ export function CheckoutPage() {
   const [form, setForm] = useState({
     customerName: '',
     customerPhone: '',
+    paymentPhoneNumber: '',
     customerEmail: '',
     deliveryZoneId: '',
     city: 'Cotonou',
@@ -144,6 +145,8 @@ export function CheckoutPage() {
           deliveryZoneId: form.deliveryZoneId || null,
           deliveryInstructions: form.deliveryInstructions || null,
           paymentMethod: form.paymentMethod,
+          paymentPhoneNumber:
+            form.paymentMethod === 'CASH_ON_DELIVERY' ? undefined : form.paymentPhoneNumber,
           promoCode: form.promoCode || null,
           idempotencyKey,
           items: items.map((i) => ({
@@ -379,13 +382,13 @@ export function CheckoutPage() {
   }> = [
     {
       id: 'MTN_MOMO',
-      title: 'MTN Mobile Money',
+      title: 'MTN Mobile Money Bénin',
       subtitle: 'Paiement instantané sécurisé via FeexPay Bénin',
       badge: 'FeexPay • MTN',
     },
     {
       id: 'MOOV_MONEY',
-      title: 'Moov Money',
+      title: 'Moov Money Bénin',
       subtitle: 'Paiement instantané sécurisé via FeexPay Bénin',
       badge: 'FeexPay • Moov',
     },
@@ -408,38 +411,11 @@ export function CheckoutPage() {
   const cashOnDeliveryOption = allPaymentOptions.find(
     (method) => method.id === 'CASH_ON_DELIVERY' && enabled[method.id] === true
   );
-
-  const renderPaymentOption = (opt: (typeof allPaymentOptions)[number]) => {
-    const active = form.paymentMethod === opt.id;
-    return (
-      <label
-        key={opt.id}
-        className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
-          active
-            ? 'border-[#143628] bg-[#143628]/5 ring-1 ring-[#143628]'
-            : 'border-[#DFD5C5] bg-[#FBF8F3] hover:border-[#C6A45B]'
-        }`}
-      >
-        <input
-          type="radio"
-          name="paymentMethod"
-          value={opt.id}
-          checked={active}
-          onChange={() => setForm((prev) => ({ ...prev, paymentMethod: opt.id }))}
-          className="mt-1 accent-[#143628]"
-        />
-        <div className="flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-[#143628]">{opt.title}</span>
-            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#EDE3D2] text-[#143628]">
-              {opt.badge}
-            </span>
-          </div>
-          <p className="text-[11px] text-[#5B6861] mt-1">{opt.subtitle}</p>
-        </div>
-      </label>
-    );
-  };
+  const selectedElectronicPayment = electronicPaymentOptions.some(
+    (method) => method.id === form.paymentMethod
+  )
+    ? form.paymentMethod
+    : electronicPaymentOptions[0]?.id ?? '';
 
   const displayedSubtotal = quote?.subtotalFcfa ?? subtotalFcfa;
   const displayedDiscount = quote?.discountFcfa ?? 0;
@@ -498,7 +474,17 @@ export function CheckoutPage() {
                   required
                   type="tel"
                   value={form.customerPhone}
-                  onChange={(e) => setForm({ ...form, customerPhone: e.target.value })}
+                  onChange={(e) => {
+                    const customerPhone = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      customerPhone,
+                      paymentPhoneNumber:
+                        prev.paymentPhoneNumber === prev.customerPhone
+                          ? customerPhone
+                          : prev.paymentPhoneNumber,
+                    }));
+                  }}
                   placeholder="+229 01 97 00 00 00"
                   className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
                 />
@@ -606,16 +592,69 @@ export function CheckoutPage() {
             </div>
 
             {electronicPaymentOptions.length > 0 && (
-              <fieldset className="space-y-3">
+              <fieldset className="space-y-4">
                 <legend className="text-sm font-semibold text-[#143628]">
                   Paiement électronique
                 </legend>
                 <p className="text-xs text-[#5B6861]">
-                  Choisissez votre opérateur Mobile Money. Le paiement est sécurisé par FeexPay.
+                  Choisissez votre moyen de paiement sécurisé.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {electronicPaymentOptions.map(renderPaymentOption)}
+                <div>
+                  <label
+                    htmlFor="payment-method"
+                    className="block text-xs font-semibold text-[#143628] mb-1.5"
+                  >
+                    Moyen de paiement sécurisé
+                  </label>
+                  <select
+                    id="payment-method"
+                    value={selectedElectronicPayment}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, paymentMethod: e.target.value as PaymentMethod }))
+                    }
+                    className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm"
+                  >
+                    {electronicPaymentOptions.map((method) => (
+                      <option key={method.id} value={method.id}>
+                        {method.id === 'MTN_MOMO' ? '📱 ' : ''}{method.title}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+                {form.paymentMethod !== 'CASH_ON_DELIVERY' && (
+                  <div>
+                    <label
+                      htmlFor="payment-phone"
+                      className="block text-xs font-semibold text-[#143628] mb-1.5"
+                    >
+                      Numéro Mobile Money (indicatif +229)
+                    </label>
+                    <input
+                      id="payment-phone"
+                      required
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel-national"
+                      value={form.paymentPhoneNumber}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, paymentPhoneNumber: e.target.value }))
+                      }
+                      placeholder="01 66 00 00 00"
+                      className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
+                    />
+                    {form.customerPhone && form.paymentPhoneNumber !== form.customerPhone && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, paymentPhoneNumber: prev.customerPhone }))
+                        }
+                        className="mt-2 text-xs font-semibold text-[#143628] underline underline-offset-2"
+                      >
+                        Utiliser le même numéro que pour le contact
+                      </button>
+                    )}
+                  </div>
+                )}
                 <span className="inline-flex items-center gap-1 text-[11px] text-[#143628] font-semibold">
                   <ShieldCheck className="w-4 h-4 text-[#9D7C36]" />
                   FeexPay Bénin • Paiement vérifié côté serveur
@@ -631,7 +670,31 @@ export function CheckoutPage() {
                 <p className="text-xs text-[#5B6861]">
                   Réglez votre commande au livreur lorsque vous recevez votre colis.
                 </p>
-                {renderPaymentOption(cashOnDeliveryOption)}
+                <label
+                  className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition ${
+                    form.paymentMethod === 'CASH_ON_DELIVERY'
+                      ? 'border-[#143628] bg-[#143628]/5 ring-1 ring-[#143628]'
+                      : 'border-[#DFD5C5] bg-[#FBF8F3] hover:border-[#C6A45B]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="cashOnDelivery"
+                    checked={form.paymentMethod === 'CASH_ON_DELIVERY'}
+                    onChange={() =>
+                      setForm((prev) => ({ ...prev, paymentMethod: 'CASH_ON_DELIVERY' }))
+                    }
+                    className="mt-1 accent-[#143628]"
+                  />
+                  <span className="flex-1">
+                    <span className="block text-sm font-semibold text-[#143628]">
+                      {cashOnDeliveryOption.title}
+                    </span>
+                    <span className="block text-[11px] text-[#5B6861] mt-1">
+                      {cashOnDeliveryOption.subtitle}
+                    </span>
+                  </span>
+                </label>
               </fieldset>
             )}
           </div>

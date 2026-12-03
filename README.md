@@ -17,9 +17,9 @@ Plateforme e-commerce complète, sécurisée et évolutive conçue pour **AURIE*
 - **Frontend** : React 19, TypeScript, Tailwind CSS v4, Vite (code-splitting `/aurie` + chunks optimisés), React Router, Recharts, Lucide Icons
 - **Backend** : Node.js, Express.js, TypeScript, Zod, Helmet, Rate Limiting, Multer (validation magic bytes), XLSX
 - **Base de données** : PostgreSQL + Prisma ORM (migrations SQL versionnées + auto-initialisation sécurisée en production)
-- **Paiement** : Passerelle unique **FeexPay Bénin** (MTN Mobile Money, Moov Money, Celtiis Cash) avec vérification serveur & webhooks signés HMAC-SHA256
+- **Paiement** : Passerelle unique **FeexPay Bénin** (MTN Mobile Money, Moov Money, Celtiis Cash) avec vérification de statut et montant auprès de l’API FeexPay
 - **Alertes** : Notification email silencieuse **Resend** à chaque clic sur un bouton WhatsApp
-- **Tests automatisés** : Vitest + Supertest (auth, RBAC, produits, stocks, panier, commandes, paiements FeexPay, webhooks signés, exports, SEO, sécurité)
+- **Tests automatisés** : Vitest + Supertest (auth, RBAC, produits, stocks, panier, commandes, paiements FeexPay, webhooks et vérification serveur, exports, SEO, sécurité)
 - **Déploiement** : Render Blueprint (`render.yaml`) & Docker Compose (`docker-compose.yml`)
 
 ### Arborescence
@@ -59,10 +59,11 @@ aurie/
 
 ### Paiement Mobile Money — FeexPay Bénin
 - Opérateurs pris en charge : **MTN Mobile Money**, **Moov Money**, **Celtiis Cash** via `backend/src/services/payment/providers/feexpay.provider.ts`.
-- Paiement à la livraison (`CASH_ON_DELIVERY`) désactivé par défaut (activable depuis `/aurie/settings` si besoin).
+- Le formulaire distingue le paiement électronique (choix MTN, Moov ou Celtiis et numéro Mobile Money) du paiement à la livraison.
 - **Sécurité stricte** :
-  - Aucun paiement n’est jamais confirmé sur la seule réponse du navigateur.
-  - Vérification côté serveur auprès de FeexPay ou via **webhook signé HMAC-SHA256** (`/api/payments/webhook/feexpay`).
+  - Aucun paiement n’est jamais confirmé sur la seule réponse du navigateur ou le seul contenu du webhook.
+  - Les webhooks FeexPay live sont revérifiés directement auprès de l’API FeexPay (statut et montant) avant toute confirmation; aucun secret webhook partagé n’est à saisir.
+  - Dans le tableau FeexPay, choisissez la sécurité **Simple** et les événements `transaction.successful` et `transaction.failed`. Le serveur confirme les événements en relisant la transaction via l’API FeexPay.
   - Protection anti-doublon (`idempotencyKey` unique + blocage si déjà payé).
   - Gestion atomique des stocks : réservation à la commande, déduction définitive au paiement vérifié, restitution automatique en cas d’échec ou d’annulation.
 
@@ -136,7 +137,6 @@ npm test
    - `FEEXPAY_ENV=live`
    - `FEEXPAY_API_KEY=<votre_cle_api_feexpay>`
    - `FEEXPAY_SHOP_ID=<votre_shop_id_feexpay>`
-   - `FEEXPAY_WEBHOOK_SECRET=<votre_secret_webhook_feexpay>`
 
 ### Resend (Alerte email silencieuse sur les boutons WhatsApp)
 1. Créez une clé API sur [Resend](https://resend.com).
@@ -158,7 +158,7 @@ L’état exact de connexion de **FeexPay** et **Resend** est visible dans **`/a
      - `APP_URL` : `https://<votre-frontend>.onrender.com` (ou votre domaine personnalisé)
      - `API_URL` : `https://<votre-api>.onrender.com`
      - `CORS_ORIGIN` : `https://<votre-frontend>.onrender.com`
-     - `FEEXPAY_API_KEY`, `FEEXPAY_SHOP_ID`, `FEEXPAY_WEBHOOK_SECRET`
+     - `FEEXPAY_API_KEY`, `FEEXPAY_SHOP_ID`
      - `RESEND_API_KEY`
    - **Frontend (`aurie-web`)** :
      - `VITE_API_URL` : `https://<votre-api>.onrender.com/api`
