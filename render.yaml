@@ -43,7 +43,6 @@ services:
   - type: web
     name: aurie
     runtime: static
-    region: frankfurt
     rootDir: frontend
     buildCommand: npm ci --include=dev && npm run build
     staticPublishPath: dist
