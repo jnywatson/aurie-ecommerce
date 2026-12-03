@@ -1,0 +1,438 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  CUSTOMER
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  MTN_MOMO
+  MOOV_MONEY
+  CELTIIS_CASH
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum OrderStockStatus {
+  NONE
+  RESERVED
+  DEDUCTED
+  RELEASED
+}
+
+enum OrderChannel {
+  WEB
+  WHATSAPP
+  ADMIN
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_FCFA
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  RESERVATION
+  RELEASE
+  ADJUSTMENT
+  RETURN
+}
+
+enum NotificationType {
+  NEW_ORDER
+  LOW_STOCK
+  PAYMENT_CONFIRMED
+  PAYMENT_FAILED
+  NEW_REVIEW
+  CONTACT_MESSAGE
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  phone        String?
+  role         UserRole  @default(CUSTOMER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  customer       Customer?
+  auditLogs      AuditLog[]
+  statusChanges  OrderStatusHistory[]
+  stockMovements StockMovement[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Category {
+  id           String    @id @default(uuid())
+  name         String
+  slug         String    @unique
+  description  String?
+  imageUrl     String?
+  displayOrder Int       @default(0)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  products Product[]
+
+  @@index([slug])
+}
+
+model Product {
+  id                String   @id @default(uuid())
+  name              String
+  slug              String   @unique
+  shortDescription  String
+  description       String
+  benefits          String[] @default([])
+  usageTips         String?
+  ingredients       String?
+  categoryId        String
+  images            String[] @default([])
+  priceFcfa         Int
+  compareAtPriceFcfa Int?
+  volume            String
+  sku               String   @unique
+  stock             Int      @default(0)
+  reservedStock     Int      @default(0)
+  lowStockThreshold Int      @default(5)
+  isActive          Boolean  @default(true)
+  isFeatured        Boolean  @default(false)
+  isDemo            Boolean  @default(false)
+  seoTitle          String?
+  seoDescription    String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  variants       ProductVariant[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+  reviews        Review[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([isActive, isFeatured])
+}
+
+model ProductVariant {
+  id                 String   @id @default(uuid())
+  productId          String
+  label              String
+  volumeMl           Int
+  sku                String   @unique
+  priceFcfa          Int
+  compareAtPriceFcfa Int?
+  stock              Int      @default(0)
+  reservedStock      Int      @default(0)
+  lowStockThreshold  Int      @default(5)
+  isActive           Boolean  @default(true)
+  isDefault          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+
+  @@index([productId])
+}
+
+model Customer {
+  id              String   @id @default(uuid())
+  fullName        String
+  phone           String   @unique
+  email           String?
+  defaultAddress  String?
+  defaultCity     String?
+  defaultDistrict String?
+  notes           String?
+  userId          String?  @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders Order[]
+
+  @@index([phone])
+}
+
+model DeliveryZone {
+  id             String   @id @default(uuid())
+  city           String
+  district       String
+  feeFcfa        Int
+  estimatedDelay String   @default("2h - 24h")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  orders Order[]
+
+  @@unique([city, district])
+  @@index([city, isActive])
+}
+
+model PromoCode {
+  id            String       @id @default(uuid())
+  code          String       @unique
+  description   String?
+  discountType  DiscountType
+  discountValue Int
+  minOrderFcfa  Int          @default(0)
+  maxUses       Int?
+  usedCount     Int          @default(0)
+  startsAt      DateTime?
+  expiresAt     DateTime?
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([code, isActive])
+}
+
+model Order {
+  id                   String           @id @default(uuid())
+  orderNumber          String           @unique
+  customerId           String
+  customerName         String
+  customerPhone        String
+  customerEmail        String?
+  deliveryAddress      String
+  city                 String
+  district             String
+  deliveryInstructions String?
+  deliveryZoneId       String?
+  subtotalFcfa         Int
+  discountFcfa         Int              @default(0)
+  deliveryFeeFcfa      Int              @default(0)
+  totalFcfa            Int
+  promoCodeUsed        String?
+  status               OrderStatus      @default(NEW)
+  paymentMethod        PaymentMethod
+  paymentStatus        PaymentStatus    @default(PENDING)
+  stockStatus          OrderStockStatus @default(NONE)
+  channel              OrderChannel     @default(WEB)
+  adminNotes           String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  customer       Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  deliveryZone   DeliveryZone?        @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  payments       PaymentTransaction[]
+  statusHistory  OrderStatusHistory[]
+  stockMovements StockMovement[]
+
+  @@index([orderNumber])
+  @@index([customerPhone])
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id            String   @id @default(uuid())
+  orderId       String
+  productId     String
+  variantId     String?
+  productName   String
+  variantLabel  String
+  unitPriceFcfa Int
+  quantity      Int
+  totalFcfa     Int
+  imageUrl      String?
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderStatusHistory {
+  id              String       @id @default(uuid())
+  orderId         String
+  fromStatus      OrderStatus?
+  toStatus        OrderStatus
+  note            String?
+  changedByUserId String?
+  createdAt       DateTime     @default(now())
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User? @relation(fields: [changedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model PaymentTransaction {
+  id                 String        @id @default(uuid())
+  orderId            String
+  provider           String
+  paymentMethod      PaymentMethod
+  idempotencyKey     String        @unique
+  providerReference  String?       @unique
+  amountFcfa         Int
+  currency           String        @default("XOF")
+  phoneNumber        String?
+  status             PaymentStatus @default(PENDING)
+  verifiedServerSide Boolean       @default(false)
+  verifiedAt         DateTime?
+  failureReason      String?
+  rawResponse        Json?
+  webhookPayload     Json?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status])
+  @@index([providerReference])
+}
+
+model StockMovement {
+  id                String            @id @default(uuid())
+  productId         String
+  variantId         String?
+  orderId           String?
+  type              StockMovementType
+  quantity          Int
+  previousStock     Int
+  newStock          Int
+  reason            String
+  performedByUserId String?
+  createdAt         DateTime          @default(now())
+
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  order       Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  performedBy User?           @relation(fields: [performedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([productId])
+  @@index([variantId])
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  productId  String?
+  authorName String
+  authorCity String?
+  rating     Int
+  comment    String
+  isApproved Boolean  @default(false)
+  isFeatured Boolean  @default(false)
+  isDemo     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([productId, isApproved])
+  @@index([isApproved, isFeatured])
+}
+
+model StoreSettings {
+  id                        String   @id @default("default")
+  brandName                 String   @default("AURIE")
+  slogan                    String   @default("AURIE, la pureté de la nature dans chaque goutte")
+  logoUrl                   String?
+  contactEmail              String   @default("contact@aurie-benin.demo")
+  contactPhone              String   @default("+229 01 97 00 00 00")
+  whatsappNumber            String   @default("2290197000000")
+  address                   String   @default("Haie Vive, Cotonou (Adresse de démonstration)")
+  city                      String   @default("Cotonou")
+  country                   String   @default("Bénin")
+  instagramUrl              String?  @default("https://instagram.com/aurie.benin.demo")
+  facebookUrl               String?  @default("https://facebook.com/aurie.benin.demo")
+  tiktokUrl                 String?  @default("https://tiktok.com/@aurie.benin.demo")
+  freeShippingThresholdFcfa Int      @default(25000)
+  defaultDeliveryFeeFcfa    Int      @default(1500)
+  companyLegalName          String   @default("AURIE Cosmétiques Naturels (Démo)")
+  companyIfu                String   @default("IFU-DEMO-0000000000000")
+  companyRccm               String   @default("RB/COT/DEMO-0000")
+  invoiceFooterNote         String   @default("Merci de votre confiance. AURIE — Huile de coco vierge au Bénin.")
+  enabledPaymentMethods     Json
+  activePaymentProvider     String   @default("fedapay")
+  announcementBar           String?  @default("Livraison offerte à Cotonou & environs dès 25 000 FCFA d'achat")
+  isDemoBannerVisible       Boolean  @default(true)
+  updatedAt                 DateTime @updatedAt
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid())
+  fullName  String
+  email     String?
+  phone     String
+  subject   String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([isRead, createdAt])
+}
+
+model AdminNotification {
+  id        String           @id @default(uuid())
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  userEmail  String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}

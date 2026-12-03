@@ -1,0 +1,16 @@
+{
+  "name": "aurie-ecommerce",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AURIE — Plateforme E-Commerce Premium Huile de Coco au Bénin",
+  "scripts": {
+    "db:local": "node scripts/start-local-pg.mjs",
+    "db:migrate": "npm --prefix backend run prisma:migrate:deploy",
+    "db:seed": "npm --prefix backend run prisma:seed",
+    "db:backup": "npm --prefix backend run db:backup",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test"
+  }
+}

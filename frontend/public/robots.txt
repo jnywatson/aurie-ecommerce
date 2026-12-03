@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /aurie
+Disallow: /aurie/
+
+Sitemap: /sitemap.xml
