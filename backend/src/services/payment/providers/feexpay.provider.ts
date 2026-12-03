@@ -35,7 +35,7 @@ export class FeexPayProvider implements PaymentProvider {
 
   private getBaseUrl(): string {
     return env.FEEXPAY_ENV === 'live'
-      ? 'https://api.feexpay.me'
+      ? 'https://api-v2.feexpay.me'
       : 'https://sandbox-api.feexpay.me';
   }
 
