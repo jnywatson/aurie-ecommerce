@@ -138,12 +138,14 @@ npm test
    - `FEEXPAY_API_KEY=<votre_cle_api_feexpay>`
    - `FEEXPAY_SHOP_ID=<votre_shop_id_feexpay>`
 
-### Resend (Alerte email silencieuse sur les boutons WhatsApp)
+### Resend (alerte email sur les boutons WhatsApp)
 1. Créez une clé API sur [Resend](https://resend.com).
 2. Renseignez :
    - `RESEND_API_KEY=re_...`
-   - `RESEND_FROM_EMAIL="AURIE Alertes <onboarding@resend.dev>"` (ou votre domaine vérifié)
+   - `RESEND_FROM_EMAIL="AURIE Alertes <contact@votre-domaine-verifie.com>"`
    - `PERSONAL_ALERT_EMAIL="contact@aurie.site"`
+
+Le code actuel envoie une alerte à chaque clic sur un bouton WhatsApp. Resend ne traite pas et ne confirme pas les paiements FeexPay. En production, le domaine de l’expéditeur doit être vérifié dans Resend; `onboarding@resend.dev` est réservé aux essais limités.
 
 L’état exact de connexion de **FeexPay** et **Resend** est visible dans **`/aurie/settings`**.
 
@@ -159,7 +161,8 @@ L’état exact de connexion de **FeexPay** et **Resend** est visible dans **`/a
      - `API_URL` : `https://<votre-api>.onrender.com`
      - `CORS_ORIGIN` : `https://<votre-frontend>.onrender.com`
      - `FEEXPAY_API_KEY`, `FEEXPAY_SHOP_ID`
-     - `RESEND_API_KEY`
+     - `RESEND_API_KEY` (secret Resend)
+     - `RESEND_FROM_EMAIL` (adresse d’un domaine vérifié dans Resend)
    - **Frontend (`aurie-web`)** :
      - `VITE_API_URL` : `https://<votre-api>.onrender.com/api`
      - `VITE_SITE_URL` : `https://<votre-frontend>.onrender.com`

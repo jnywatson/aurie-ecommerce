@@ -93,6 +93,7 @@ export function AdminProductsPage() {
 
   const openEditModal = (p: Product) => {
     setEditingId(p.id);
+    const defaultVariant = p.variants?.find((v) => v.isDefault) ?? p.variants?.[0];
     setForm({
       name: p.name,
       shortDescription: p.shortDescription,
@@ -101,8 +102,10 @@ export function AdminProductsPage() {
       usageTips: p.usageTips || '',
       ingredients: p.ingredients || '',
       categoryId: p.categoryId,
-      priceFcfa: p.priceFcfa,
-      compareAtPriceFcfa: p.compareAtPriceFcfa ? String(p.compareAtPriceFcfa) : '',
+      priceFcfa: defaultVariant?.priceFcfa ?? p.priceFcfa,
+      compareAtPriceFcfa: (defaultVariant?.compareAtPriceFcfa ?? p.compareAtPriceFcfa)
+        ? String(defaultVariant?.compareAtPriceFcfa ?? p.compareAtPriceFcfa)
+        : '',
       volume: p.volume,
       sku: p.sku,
       stock: p.stock,
@@ -150,6 +153,7 @@ export function AdminProductsPage() {
     setSaving(true);
     setFeedback(null);
     try {
+      const primaryVariantIndex = form.variants.findIndex((variant) => variant.isDefault);
       const payload = {
         name: form.name,
         shortDescription: form.shortDescription,
@@ -180,7 +184,7 @@ export function AdminProductsPage() {
           stock: Number(v.stock),
           lowStockThreshold: Number(v.lowStockThreshold),
           isActive: true,
-          isDefault: v.isDefault || idx === 0,
+          isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
         })),
       };
 
@@ -508,18 +512,54 @@ export function AdminProductsPage() {
                     type="number"
                     min={100}
                     value={form.priceFcfa}
-                    onChange={(e) => setForm({ ...form, priceFcfa: Number(e.target.value) })}
+                    onChange={(e) => {
+                      const priceFcfa = Number(e.target.value);
+                      setForm((prev) => {
+                        const defaultIndex = prev.variants.findIndex((variant) => variant.isDefault);
+                        const primaryIndex = defaultIndex >= 0 ? defaultIndex : 0;
+                        return {
+                          ...prev,
+                          priceFcfa,
+                          variants: prev.variants.map((variant, index) =>
+                            index === primaryIndex ? { ...variant, priceFcfa } : variant
+                          ),
+                        };
+                      });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD5C5] text-sm"
                   />
+                  {form.variants.length > 0 && (
+                    <p className="mt-1 text-[10px] text-[#6A7770]">
+                      Ce prix met à jour le format par défaut affiché sur la boutique.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Prix barré (FCFA)</label>
                   <input
                     type="number"
                     value={form.compareAtPriceFcfa}
-                    onChange={(e) => setForm({ ...form, compareAtPriceFcfa: e.target.value })}
+                    onChange={(e) => {
+                      const compareAtPriceFcfa = e.target.value;
+                      setForm((prev) => {
+                        const defaultIndex = prev.variants.findIndex((variant) => variant.isDefault);
+                        const primaryIndex = defaultIndex >= 0 ? defaultIndex : 0;
+                        return {
+                          ...prev,
+                          compareAtPriceFcfa,
+                          variants: prev.variants.map((variant, index) =>
+                            index === primaryIndex ? { ...variant, compareAtPriceFcfa } : variant
+                          ),
+                        };
+                      });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#DFD5C5] text-sm"
                   />
+                  {form.variants.length > 0 && (
+                    <p className="mt-1 text-[10px] text-[#6A7770]">
+                      S’applique aussi au format par défaut.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Volume affiché *</label>
@@ -681,9 +721,14 @@ export function AdminProductsPage() {
                       placeholder="Prix"
                       value={v.priceFcfa}
                       onChange={(e) => {
-                        const next = [...form.variants];
-                        next[idx] = { ...v, priceFcfa: Number(e.target.value) };
-                        setForm({ ...form, variants: next });
+                        const priceFcfa = Number(e.target.value);
+                        setForm((prev) => {
+                          const defaultIndex = prev.variants.findIndex((variant) => variant.isDefault);
+                          const primaryIndex = defaultIndex >= 0 ? defaultIndex : 0;
+                          const variants = [...prev.variants];
+                          variants[idx] = { ...variants[idx], priceFcfa };
+                          return { ...prev, variants, ...(idx === primaryIndex ? { priceFcfa } : {}) };
+                        });
                       }}
                       className="col-span-2 px-2 py-1.5 rounded border text-xs"
                     />

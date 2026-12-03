@@ -30,7 +30,9 @@ services:
       - key: SANDBOX_WEBHOOK_SECRET
         generateValue: true
       - key: RESEND_FROM_EMAIL
-        value: "AURIE Alertes <onboarding@resend.dev>"
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
       - key: PERSONAL_ALERT_EMAIL
         value: "contact@aurie.site"
       - key: CORS_ORIGIN

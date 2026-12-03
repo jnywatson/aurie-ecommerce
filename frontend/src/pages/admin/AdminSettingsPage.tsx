@@ -422,7 +422,7 @@ export function AdminSettingsPage() {
                   {emailService.configured ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Actif
+                      Clé présente
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-amber-700 font-semibold">
@@ -434,6 +434,12 @@ export function AdminSettingsPage() {
                 <p className="text-[#5B6861]">
                   Envoie automatiquement un email discret à <strong>{emailService.recipientEmail}</strong> à chaque clic sur un bouton WhatsApp.
                 </p>
+                <p className="text-[#5B6861]">Expéditeur configuré : <strong>{emailService.fromEmail}</strong></p>
+                {emailService.fromEmail.includes('onboarding@resend.dev') && (
+                  <p className="text-amber-800">
+                    Pour livrer à une adresse autre que celle du compte Resend, configurez ici une adresse d’un domaine vérifié dans Resend.
+                  </p>
+                )}
                 {emailService.missingEnvVars.length > 0 && (
                   <p className="font-mono text-[10px] text-amber-800">
                     Variable .env requise : {emailService.missingEnvVars.join(', ')}
