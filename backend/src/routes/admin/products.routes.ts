@@ -177,7 +177,12 @@ router.post(
     const slug = data.slug ? slugify(data.slug) : slugify(data.name);
 
     const variants = data.variants ?? [];
-    const primaryVariantIndex = variants.findIndex((variant: { isDefault: boolean }) => variant.isDefault);
+    const preferredDefaultIndex = variants.findIndex(
+      (variant: { isDefault: boolean; isActive: boolean }) => variant.isDefault && variant.isActive
+    );
+    const primaryVariantIndex = preferredDefaultIndex >= 0
+      ? preferredDefaultIndex
+      : variants.findIndex((variant: { isActive: boolean }) => variant.isActive);
     const totalStock = variants.length > 0
       ? variants.reduce((s: number, v: { stock: number }) => s + v.stock, 0)
       : data.stock;
@@ -211,12 +216,14 @@ router.post(
                   label: sanitizeText(v.label),
                   volumeMl: v.volumeMl,
                   sku: v.sku.trim().toUpperCase(),
-                  priceFcfa: v.priceFcfa,
-                  compareAtPriceFcfa: v.compareAtPriceFcfa ?? null,
+                  priceFcfa: idx === primaryVariantIndex ? data.priceFcfa : v.priceFcfa,
+                  compareAtPriceFcfa: idx === primaryVariantIndex
+                    ? data.compareAtPriceFcfa ?? null
+                    : v.compareAtPriceFcfa ?? null,
                   stock: v.stock,
                   lowStockThreshold: v.lowStockThreshold,
                   isActive: v.isActive,
-                  isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
+                  isDefault: idx === primaryVariantIndex,
                 })),
               },
             }
@@ -246,11 +253,23 @@ router.put(
     }
 
     const d = req.body;
+    const incomingVariants = Array.isArray(d.variants) ? d.variants : null;
+    const preferredDefaultIndex = incomingVariants?.findIndex(
+      (variant: { isDefault?: boolean; isActive?: boolean }) => variant.isDefault && variant.isActive !== false
+    ) ?? -1;
+    const fallbackDefaultIndex = preferredDefaultIndex >= 0
+      ? preferredDefaultIndex
+      : incomingVariants?.findIndex((variant: { isActive?: boolean }) => variant.isActive !== false) ?? -1;
+    const primaryVariant = fallbackDefaultIndex >= 0 ? incomingVariants?.[fallbackDefaultIndex] : undefined;
+    const canonicalPriceFcfa = d.priceFcfa ?? primaryVariant?.priceFcfa;
+    const canonicalCompareAtPriceFcfa = d.compareAtPriceFcfa !== undefined
+      ? d.compareAtPriceFcfa
+      : primaryVariant?.compareAtPriceFcfa ?? null;
     const updated = await prisma.$transaction(async (tx) => {
-      if (Array.isArray(d.variants)) {
-        const primaryVariantIndex = d.variants.findIndex((variant: { isDefault: boolean }) => variant.isDefault);
+      if (incomingVariants) {
+        const primaryVariantIndex = fallbackDefaultIndex;
         const incomingIds = new Set(
-          d.variants.filter((v: { id?: string }) => v.id).map((v: { id?: string }) => v.id!)
+          incomingVariants.filter((v: { id?: string }) => v.id).map((v: { id?: string }) => v.id!)
         );
         // Désactiver ou supprimer les variantes retirées
         for (const oldVar of existing.variants) {
@@ -267,7 +286,7 @@ router.put(
           }
         }
         // Upsert variantes
-        for (const [idx, v] of d.variants.entries()) {
+        for (const [idx, v] of incomingVariants.entries()) {
           if (v.id) {
             await tx.productVariant.update({
               where: { id: v.id },
@@ -275,12 +294,14 @@ router.put(
                 label: sanitizeText(v.label),
                 volumeMl: v.volumeMl,
                 sku: v.sku.trim().toUpperCase(),
-                priceFcfa: v.priceFcfa,
-                compareAtPriceFcfa: v.compareAtPriceFcfa ?? null,
+                priceFcfa: idx === primaryVariantIndex ? canonicalPriceFcfa ?? v.priceFcfa : v.priceFcfa,
+                compareAtPriceFcfa: idx === primaryVariantIndex
+                  ? canonicalCompareAtPriceFcfa
+                  : v.compareAtPriceFcfa ?? null,
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 isActive: v.isActive,
-                isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
+                isDefault: idx === primaryVariantIndex,
               },
             });
           } else {
@@ -290,12 +311,14 @@ router.put(
                 label: sanitizeText(v.label),
                 volumeMl: v.volumeMl,
                 sku: v.sku.trim().toUpperCase(),
-                priceFcfa: v.priceFcfa,
-                compareAtPriceFcfa: v.compareAtPriceFcfa ?? null,
+                priceFcfa: idx === primaryVariantIndex ? canonicalPriceFcfa ?? v.priceFcfa : v.priceFcfa,
+                compareAtPriceFcfa: idx === primaryVariantIndex
+                  ? canonicalCompareAtPriceFcfa
+                  : v.compareAtPriceFcfa ?? null,
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 isActive: v.isActive,
-                isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
+                isDefault: idx === primaryVariantIndex,
               },
             });
           }
@@ -330,8 +353,12 @@ router.put(
             : {}),
           ...(d.categoryId !== undefined ? { categoryId: d.categoryId } : {}),
           ...(d.images !== undefined ? { images: d.images } : {}),
-          ...(d.priceFcfa !== undefined ? { priceFcfa: d.priceFcfa } : {}),
-          ...(d.compareAtPriceFcfa !== undefined ? { compareAtPriceFcfa: d.compareAtPriceFcfa } : {}),
+          ...(canonicalPriceFcfa !== undefined ? { priceFcfa: canonicalPriceFcfa } : {}),
+          ...(incomingVariants && primaryVariant
+            ? { compareAtPriceFcfa: canonicalCompareAtPriceFcfa }
+            : d.compareAtPriceFcfa !== undefined
+              ? { compareAtPriceFcfa: d.compareAtPriceFcfa }
+              : {}),
           ...(d.volume !== undefined ? { volume: sanitizeText(d.volume) } : {}),
           ...(d.sku !== undefined ? { sku: d.sku.trim().toUpperCase() } : {}),
           stock: syncedStock,

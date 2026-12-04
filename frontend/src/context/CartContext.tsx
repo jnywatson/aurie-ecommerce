@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-import type { CartItem } from '../types';
+import { apiRequest } from '../lib/api';
+import type { CartItem, Product } from '../types';
 
 const STORAGE_KEY = 'aurie_cart_v1';
 
@@ -50,6 +51,44 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    apiRequest<{ products: Product[] }>('/storefront/products')
+      .then(({ products }) => {
+        if (cancelled) return;
+        const productsById = new Map((products || []).map((product) => [product.id, product]));
+        setItems((previous) =>
+          previous.flatMap((item) => {
+            const product = productsById.get(item.productId);
+            if (!product) return [];
+
+            const variant = item.variantId
+              ? product.variants?.find((candidate) => candidate.id === item.variantId && candidate.isActive)
+              : product.variants?.find((candidate) => candidate.isDefault && candidate.isActive);
+            if (item.variantId && !variant) return [];
+
+            return [{
+              ...item,
+              slug: product.slug,
+              name: product.name,
+              variantId: variant?.id ?? null,
+              variantLabel: variant?.label ?? product.volume,
+              unitPriceFcfa: variant?.priceFcfa ?? product.priceFcfa,
+              imageUrl: product.images?.[0] ?? item.imageUrl,
+              maxStock: variant?.availableStock ?? product.availableStock ?? item.maxStock,
+            }];
+          })
+        );
+      })
+      .catch(() => {
+        // Conserver le panier local si le catalogue est momentanément inaccessible.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const addItem = useCallback(
     (incoming: CartItem, openDrawer = true) => {
       setItems((prev) => {
@@ -63,7 +102,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             incoming.maxStock > 0 ? incoming.maxStock : 99,
             updated[existingIdx].quantity + incoming.quantity
           );
-          updated[existingIdx] = { ...updated[existingIdx], quantity: nextQty, maxStock: incoming.maxStock };
+          updated[existingIdx] = {
+            ...updated[existingIdx],
+            ...incoming,
+            quantity: nextQty,
+          };
           return updated;
         }
         return [...prev, incoming];

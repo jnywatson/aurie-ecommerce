@@ -83,6 +83,11 @@ router.get(
 
     const where: Prisma.ProductWhereInput = {
       isActive: true,
+      AND: [
+        {
+          OR: [{ variants: { none: {} } }, { variants: { some: { isActive: true } } }],
+        },
+      ],
       ...(featured ? { isFeatured: true } : {}),
       ...(category
         ? {
@@ -148,13 +153,22 @@ router.get(
                 (p.reviews.reduce((s, r) => s + r.rating, 0) / p.reviews.length).toFixed(1)
               )
             : null;
+        const configuredDefaultIndex = p.variants.findIndex((v) => v.isDefault);
+        const primaryVariantIndex = configuredDefaultIndex >= 0
+          ? configuredDefaultIndex
+          : p.variants.findIndex((v) => v.isActive);
         return {
           ...p,
           availableStock,
           averageRating: avgRating,
           reviewCount: p.reviews.length,
-          variants: p.variants.map((v) => ({
+          variants: p.variants.map((v, index) => ({
             ...v,
+            priceFcfa: index === primaryVariantIndex ? p.priceFcfa : v.priceFcfa,
+            compareAtPriceFcfa: index === primaryVariantIndex
+              ? p.compareAtPriceFcfa
+              : v.compareAtPriceFcfa,
+            isDefault: index === primaryVariantIndex,
             availableStock: Math.max(0, v.stock - v.reservedStock),
           })),
         };
@@ -172,6 +186,11 @@ router.get(
       where: {
         isActive: true,
         OR: [{ slug: req.params.slug }, { id: req.params.slug }],
+        AND: [
+          {
+            OR: [{ variants: { none: {} } }, { variants: { some: { isActive: true } } }],
+          },
+        ],
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -202,14 +221,24 @@ router.get(
           )
         : null;
 
+    const configuredDefaultIndex = product.variants.findIndex((v) => v.isDefault);
+    const primaryVariantIndex = configuredDefaultIndex >= 0
+      ? configuredDefaultIndex
+      : product.variants.findIndex((v) => v.isActive);
+
     res.json({
       product: {
         ...product,
         availableStock,
         averageRating: avgRating,
         reviewCount: product.reviews.length,
-        variants: product.variants.map((v) => ({
+        variants: product.variants.map((v, index) => ({
           ...v,
+          priceFcfa: index === primaryVariantIndex ? product.priceFcfa : v.priceFcfa,
+          compareAtPriceFcfa: index === primaryVariantIndex
+            ? product.compareAtPriceFcfa
+            : v.compareAtPriceFcfa,
+          isDefault: index === primaryVariantIndex,
           availableStock: Math.max(0, v.stock - v.reservedStock),
         })),
       },

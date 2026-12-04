@@ -71,7 +71,7 @@ export async function calculateOrderTotals(params: {
 
     const product = await prisma.product.findUnique({
       where: { id: rawItem.productId },
-      include: { variants: true },
+      include: { variants: { orderBy: { volumeMl: 'asc' } } },
     });
 
     if (!product || !product.isActive) {
@@ -82,26 +82,28 @@ export async function calculateOrderTotals(params: {
     let variantLabel = product.volume;
     let variantId: string | null = null;
     let availableStock = product.stock - product.reservedStock;
+    const activeVariants = product.variants.filter((variant) => variant.isActive);
+    const defaultVariant =
+      activeVariants.find((variant) => variant.isDefault) ?? activeVariants[0];
+
+    if (product.variants.length > 0 && !defaultVariant) {
+      throw new AppError(404, `Aucun format actif pour ${product.name}.`, 'PRODUCT_UNAVAILABLE');
+    }
 
     if (rawItem.variantId) {
       const variant = product.variants.find((v) => v.id === rawItem.variantId && v.isActive);
       if (!variant) {
         throw new AppError(404, `Format sélectionné indisponible pour ${product.name}.`, 'VARIANT_UNAVAILABLE');
       }
-      unitPrice = variant.priceFcfa;
+      unitPrice = variant.id === defaultVariant?.id ? product.priceFcfa : variant.priceFcfa;
       variantLabel = variant.label;
       variantId = variant.id;
       availableStock = variant.stock - variant.reservedStock;
-    } else if (product.variants.length > 0) {
-      const defaultVar =
-        product.variants.find((v) => v.isDefault && v.isActive) ??
-        product.variants.find((v) => v.isActive);
-      if (defaultVar) {
-        unitPrice = defaultVar.priceFcfa;
-        variantLabel = defaultVar.label;
-        variantId = defaultVar.id;
-        availableStock = defaultVar.stock - defaultVar.reservedStock;
-      }
+    } else if (defaultVariant) {
+      unitPrice = product.priceFcfa;
+      variantLabel = defaultVariant.label;
+      variantId = defaultVariant.id;
+      availableStock = defaultVariant.stock - defaultVariant.reservedStock;
     }
 
     if (availableStock < qty) {

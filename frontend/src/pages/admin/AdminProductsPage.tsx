@@ -13,6 +13,7 @@ interface VariantForm {
   compareAtPriceFcfa: string;
   stock: number;
   lowStockThreshold: number;
+  isActive: boolean;
   isDefault: boolean;
 }
 
@@ -93,7 +94,10 @@ export function AdminProductsPage() {
 
   const openEditModal = (p: Product) => {
     setEditingId(p.id);
-    const defaultVariant = p.variants?.find((v) => v.isDefault) ?? p.variants?.[0];
+    const configuredDefaultIndex = p.variants?.findIndex((v) => v.isDefault && v.isActive) ?? -1;
+    const primaryVariantIndex = configuredDefaultIndex >= 0
+      ? configuredDefaultIndex
+      : p.variants?.findIndex((v) => v.isActive) ?? -1;
     setForm({
       name: p.name,
       shortDescription: p.shortDescription,
@@ -102,10 +106,8 @@ export function AdminProductsPage() {
       usageTips: p.usageTips || '',
       ingredients: p.ingredients || '',
       categoryId: p.categoryId,
-      priceFcfa: defaultVariant?.priceFcfa ?? p.priceFcfa,
-      compareAtPriceFcfa: (defaultVariant?.compareAtPriceFcfa ?? p.compareAtPriceFcfa)
-        ? String(defaultVariant?.compareAtPriceFcfa ?? p.compareAtPriceFcfa)
-        : '',
+      priceFcfa: p.priceFcfa,
+      compareAtPriceFcfa: p.compareAtPriceFcfa ? String(p.compareAtPriceFcfa) : '',
       volume: p.volume,
       sku: p.sku,
       stock: p.stock,
@@ -113,16 +115,19 @@ export function AdminProductsPage() {
       isActive: p.isActive,
       isFeatured: p.isFeatured,
       images: p.images || [],
-      variants: (p.variants || []).map((v) => ({
+      variants: (p.variants || []).map((v, idx) => ({
         id: v.id,
         label: v.label,
         volumeMl: v.volumeMl,
         sku: v.sku,
-        priceFcfa: v.priceFcfa,
-        compareAtPriceFcfa: v.compareAtPriceFcfa ? String(v.compareAtPriceFcfa) : '',
+        priceFcfa: idx === primaryVariantIndex ? p.priceFcfa : v.priceFcfa,
+        compareAtPriceFcfa: idx === primaryVariantIndex
+          ? (p.compareAtPriceFcfa ? String(p.compareAtPriceFcfa) : '')
+          : (v.compareAtPriceFcfa ? String(v.compareAtPriceFcfa) : ''),
         stock: v.stock,
         lowStockThreshold: v.lowStockThreshold,
-        isDefault: v.isDefault,
+        isActive: v.isActive,
+        isDefault: idx === primaryVariantIndex,
       })),
     });
     setModalOpen(true);
@@ -153,7 +158,10 @@ export function AdminProductsPage() {
     setSaving(true);
     setFeedback(null);
     try {
-      const primaryVariantIndex = form.variants.findIndex((variant) => variant.isDefault);
+      const configuredDefaultIndex = form.variants.findIndex((variant) => variant.isDefault && variant.isActive);
+      const primaryVariantIndex = configuredDefaultIndex >= 0
+        ? configuredDefaultIndex
+        : form.variants.findIndex((variant) => variant.isActive);
       const payload = {
         name: form.name,
         shortDescription: form.shortDescription,
@@ -183,8 +191,8 @@ export function AdminProductsPage() {
           compareAtPriceFcfa: v.compareAtPriceFcfa ? Number(v.compareAtPriceFcfa) : null,
           stock: Number(v.stock),
           lowStockThreshold: Number(v.lowStockThreshold),
-          isActive: true,
-          isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
+          isActive: v.isActive,
+          isDefault: idx === primaryVariantIndex,
         })),
       };
 
@@ -506,7 +514,9 @@ export function AdminProductsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Prix (FCFA) *</label>
+                  <label className="block text-xs font-semibold mb-1">
+                    {form.variants.length > 0 ? 'Prix du format par défaut (FCFA) *' : 'Prix (FCFA) *'}
+                  </label>
                   <input
                     required
                     type="number"
@@ -530,7 +540,7 @@ export function AdminProductsPage() {
                   />
                   {form.variants.length > 0 && (
                     <p className="mt-1 text-[10px] text-[#6A7770]">
-                      Ce prix met à jour le format par défaut affiché sur la boutique.
+                      Ce prix principal est affiché sur la boutique et synchronisé avec le format par défaut.
                     </p>
                   )}
                 </div>
@@ -673,6 +683,7 @@ export function AdminProductsPage() {
                             compareAtPriceFcfa: '',
                             stock: 10,
                             lowStockThreshold: 5,
+                            isActive: true,
                             isDefault: prev.variants.length === 0,
                           },
                         ],
