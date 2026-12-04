@@ -177,6 +177,7 @@ router.post(
     const slug = data.slug ? slugify(data.slug) : slugify(data.name);
 
     const variants = data.variants ?? [];
+    const primaryVariantIndex = variants.findIndex((variant: { isDefault: boolean }) => variant.isDefault);
     const totalStock = variants.length > 0
       ? variants.reduce((s: number, v: { stock: number }) => s + v.stock, 0)
       : data.stock;
@@ -215,7 +216,7 @@ router.post(
                   stock: v.stock,
                   lowStockThreshold: v.lowStockThreshold,
                   isActive: v.isActive,
-                  isDefault: v.isDefault || idx === 0,
+                  isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
                 })),
               },
             }
@@ -247,6 +248,7 @@ router.put(
     const d = req.body;
     const updated = await prisma.$transaction(async (tx) => {
       if (Array.isArray(d.variants)) {
+        const primaryVariantIndex = d.variants.findIndex((variant: { isDefault: boolean }) => variant.isDefault);
         const incomingIds = new Set(
           d.variants.filter((v: { id?: string }) => v.id).map((v: { id?: string }) => v.id!)
         );
@@ -265,7 +267,7 @@ router.put(
           }
         }
         // Upsert variantes
-        for (const v of d.variants) {
+        for (const [idx, v] of d.variants.entries()) {
           if (v.id) {
             await tx.productVariant.update({
               where: { id: v.id },
@@ -278,7 +280,7 @@ router.put(
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 isActive: v.isActive,
-                isDefault: v.isDefault,
+                isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
               },
             });
           } else {
@@ -293,7 +295,7 @@ router.put(
                 stock: v.stock,
                 lowStockThreshold: v.lowStockThreshold,
                 isActive: v.isActive,
-                isDefault: v.isDefault,
+                isDefault: idx === (primaryVariantIndex >= 0 ? primaryVariantIndex : 0),
               },
             });
           }

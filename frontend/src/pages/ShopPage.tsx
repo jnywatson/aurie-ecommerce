@@ -37,7 +37,7 @@ export function ShopPage() {
     if (initialSearch) params.set('search', initialSearch);
 
     apiRequest<{ products: Product[] }>(`/storefront/products?${params.toString()}`)
-      .then((res) => setProducts(res.products || []))
+      .then((res) => setProducts((res.products || []).filter((product) => product.isActive)))
       .catch(() => setProducts([]))
       .finally(() => setLoading(false));
   }, [selectedCategory, sort, inStockOnly, initialSearch]);

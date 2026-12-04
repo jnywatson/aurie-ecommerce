@@ -418,7 +418,7 @@ export function AdminSettingsPage() {
             {emailService && (
               <div className="p-4 rounded-xl bg-[#FBF8F3] border border-[#E7DFD1] text-xs space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <strong className="text-[#143628]">Resend — Alerte silencieuse WhatsApp</strong>
+                  <strong className="text-[#143628]">Resend — Commandes et WhatsApp</strong>
                   {emailService.configured ? (
                     <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -432,7 +432,7 @@ export function AdminSettingsPage() {
                   )}
                 </div>
                 <p className="text-[#5B6861]">
-                  Envoie automatiquement un email discret à <strong>{emailService.recipientEmail}</strong> à chaque clic sur un bouton WhatsApp.
+                  Envoie le détail de chaque nouvelle commande à <strong>{emailService.recipientEmail}</strong> et une alerte à chaque clic sur WhatsApp.
                 </p>
                 <p className="text-[#5B6861]">Expéditeur configuré : <strong>{emailService.fromEmail}</strong></p>
                 {emailService.fromEmail.includes('onboarding@resend.dev') && (

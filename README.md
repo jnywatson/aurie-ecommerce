@@ -138,14 +138,14 @@ npm test
    - `FEEXPAY_API_KEY=<votre_cle_api_feexpay>`
    - `FEEXPAY_SHOP_ID=<votre_shop_id_feexpay>`
 
-### Resend (alerte email sur les boutons WhatsApp)
+### Resend (alertes de commande et boutons WhatsApp)
 1. Créez une clé API sur [Resend](https://resend.com).
 2. Renseignez :
    - `RESEND_API_KEY=re_...`
    - `RESEND_FROM_EMAIL="AURIE Alertes <contact@votre-domaine-verifie.com>"`
    - `PERSONAL_ALERT_EMAIL="contact@aurie.site"`
 
-Le code actuel envoie une alerte à chaque clic sur un bouton WhatsApp. Resend ne traite pas et ne confirme pas les paiements FeexPay. En production, le domaine de l’expéditeur doit être vérifié dans Resend; `onboarding@resend.dev` est réservé aux essais limités.
+Une nouvelle commande envoie au destinataire configuré le numéro de commande, les coordonnées du client, l’adresse de livraison et le détail des articles. Un clic WhatsApp envoie également une alerte. Resend ne traite pas et ne confirme pas les paiements FeexPay. En production, le domaine de l’expéditeur doit être vérifié dans Resend; `onboarding@resend.dev` est réservé aux essais limités.
 
 L’état exact de connexion de **FeexPay** et **Resend** est visible dans **`/aurie/settings`**.
 

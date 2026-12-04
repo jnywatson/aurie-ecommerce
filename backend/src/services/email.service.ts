@@ -13,6 +13,29 @@ export interface WhatsAppAlertEmailInput {
   userAgent?: string;
 }
 
+export interface NewOrderEmailInput {
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  deliveryAddress: string;
+  city: string;
+  district: string;
+  deliveryInstructions?: string | null;
+  paymentMethod: string;
+  subtotalFcfa: number;
+  discountFcfa: number;
+  deliveryFeeFcfa: number;
+  totalFcfa: number;
+  items: Array<{
+    productName: string;
+    variantLabel: string;
+    quantity: number;
+    unitPriceFcfa: number;
+    totalFcfa: number;
+  }>;
+}
+
 export function getEmailServiceStatus() {
   const configured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.trim().length > 5);
   return {
@@ -22,6 +45,101 @@ export function getEmailServiceStatus() {
     fromEmail: env.RESEND_FROM_EMAIL,
     missingEnvVars: configured ? [] : ['RESEND_API_KEY'],
   };
+}
+
+/** Envoie à l'adresse AURIE configurée le détail d'une commande créée. */
+export async function sendNewOrderResendAlert(order: NewOrderEmailInput): Promise<void> {
+  const to = env.PERSONAL_ALERT_EMAIL;
+  if (!env.RESEND_API_KEY || env.RESEND_API_KEY.trim().length < 5) {
+    logger.warn('Resend order alert skipped (RESEND_API_KEY non configurée)', {
+      orderNumber: order.orderNumber,
+    });
+    return;
+  }
+  if (!to) {
+    logger.warn('Resend order alert skipped (PERSONAL_ALERT_EMAIL non défini)', {
+      orderNumber: order.orderNumber,
+    });
+    return;
+  }
+
+  const money = (value: number) =>
+    `${value.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} FCFA`;
+  const itemsHtml = order.items
+    .map(
+      (item) =>
+        `<tr><td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtml(item.productName)} (${escapeHtml(item.variantLabel)})</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${item.quantity}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${money(item.unitPriceFcfa)}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${money(item.totalFcfa)}</td></tr>`
+    )
+    .join('');
+  const details = [
+    ['Nom', order.customerName],
+    ['Téléphone', order.customerPhone],
+    ['Email', order.customerEmail || 'Non renseigné'],
+    ['Adresse', `${order.deliveryAddress}, ${order.district}, ${order.city}`],
+    ['Instructions de livraison', order.deliveryInstructions || 'Aucune'],
+    ['Paiement', order.paymentMethod],
+  ];
+  const detailsHtml = details
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:7px 10px;font-weight:bold;color:#143628;">${label}</td><td style="padding:7px 10px;">${escapeHtml(value)}</td></tr>`
+    )
+    .join('');
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:700px;margin:0 auto;color:#18221D;">
+      <div style="background:#143628;color:#F6F0E6;padding:20px 24px;border-radius:12px 12px 0 0;">
+        <h2 style="margin:0;font-size:20px;">Nouvelle commande AURIE</h2>
+        <p style="margin:8px 0 0;color:#E5D2A3;">Commande ${escapeHtml(order.orderNumber)}</p>
+      </div>
+      <div style="padding:22px;border:1px solid #e7dfd1;border-top:0;border-radius:0 0 12px 12px;">
+        <h3 style="color:#143628;">Coordonnées et livraison</h3>
+        <table style="width:100%;border-collapse:collapse;background:#FBF8F3;">${detailsHtml}</table>
+        <h3 style="color:#143628;margin-top:22px;">Articles commandés</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead><tr><th style="text-align:left;padding:8px;">Article</th><th>Qté</th><th style="text-align:right;">Prix unitaire</th><th style="text-align:right;">Total</th></tr></thead>
+          <tbody>${itemsHtml}</tbody>
+        </table>
+        <table style="margin:18px 0 0 auto;min-width:240px;border-collapse:collapse;">
+          <tr><td style="padding:5px 8px;">Sous-total</td><td style="padding:5px 8px;text-align:right;">${money(order.subtotalFcfa)}</td></tr>
+          <tr><td style="padding:5px 8px;">Réduction</td><td style="padding:5px 8px;text-align:right;">− ${money(order.discountFcfa)}</td></tr>
+          <tr><td style="padding:5px 8px;">Livraison</td><td style="padding:5px 8px;text-align:right;">${money(order.deliveryFeeFcfa)}</td></tr>
+          <tr><td style="padding:8px;font-weight:bold;color:#143628;">Total</td><td style="padding:8px;text-align:right;font-weight:bold;color:#143628;">${money(order.totalFcfa)}</td></tr>
+        </table>
+      </div>
+    </div>`;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM_EMAIL,
+        to: [to],
+        subject: `[AURIE] Nouvelle commande ${order.orderNumber} — ${money(order.totalFcfa)}`,
+        html,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      logger.warn('Resend API error for new order alert', {
+        status: response.status,
+        orderNumber: order.orderNumber,
+        errText: await response.text().catch(() => ''),
+      });
+      return;
+    }
+
+    logger.info('Resend new order alert sent', { orderNumber: order.orderNumber });
+  } catch (error) {
+    logger.warn('Resend network error for new order alert', {
+      orderNumber: order.orderNumber,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { buildWhatsAppLink, notifyWhatsAppClickSilently } from '../lib/whatsapp';
+import { formatFcfa } from '../lib/format';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/common/ProductCard';
 import { SeoHead } from '../components/common/SeoHead';
@@ -22,17 +23,30 @@ import type { Product, Review } from '../types';
 export function HomePage() {
   const { settings } = useStore();
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
+  const [priceHighlights, setPriceHighlights] = useState<Array<{ volumeMl: number; priceFcfa: number }>>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
-      apiRequest<{ products: Product[] }>('/storefront/products?featured=true'),
+      apiRequest<{ products: Product[] }>('/storefront/products'),
       apiRequest<{ reviews: Review[] }>('/storefront/reviews?featured=true'),
     ])
       .then(([pRes, rRes]) => {
-        setFeaturedProducts(pRes.products || []);
+        const activeProducts = (pRes.products || []).filter((product) => product.isActive);
+        setFeaturedProducts(activeProducts.filter((product) => product.isFeatured).slice(0, 4));
         setReviews(rRes.reviews || []);
+        const oils = activeProducts.filter(
+          (product) => /huile/i.test(product.name) && !/1ère|1ere|vierge/i.test(product.name)
+        );
+        setPriceHighlights(
+          [250, 500, 1000].flatMap((volumeMl) => {
+            const variant = oils
+              .flatMap((product) => product.variants || [])
+              .find((item) => item.isActive && item.volumeMl === volumeMl);
+            return variant ? [{ volumeMl, priceFcfa: variant.priceFcfa }] : [];
+          })
+        );
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -45,7 +59,7 @@ export function HomePage() {
     <div>
       <SeoHead
         title={`${settings.brandName} — Huile de Coco 100% Naturelle au Bénin | Le naturel auprès de vous`}
-        description="Huile végétale de coco AURIE 100% pure, limpide et pressée à froid au Bénin. Formats 250 ml (1 300 F), 500 ml (2 500 F) et 1 L (4 500 F). Paiement sécurisé FeexPay."
+        description="Huile végétale de coco AURIE 100% pure, limpide et pressée à froid au Bénin. Découvrez nos formats disponibles et leurs prix dans la boutique. Paiement sécurisé FeexPay."
         image="/images/aurie/hero-soleil-benin.jpg"
       />
 
@@ -79,18 +93,16 @@ export function HomePage() {
                 <strong>massage</strong> et la <strong>cuisine saine</strong> de toute la famille.
               </p>
 
-              {/* Tarifs officiels mis en avant */}
-              <div className="mt-6 inline-flex flex-wrap items-center gap-2.5 p-2 rounded-2xl bg-[#0D261C]/70 border border-[#C6A45B]/35 text-xs">
-                <span className="px-3 py-1.5 rounded-xl bg-[#F6F0E6]/10 text-[#F6F0E6]">
-                  250 ml : <strong className="text-[#E5D2A3]">1 300 F</strong>
-                </span>
-                <span className="px-3 py-1.5 rounded-xl bg-[#F6F0E6]/10 text-[#F6F0E6]">
-                  500 ml : <strong className="text-[#E5D2A3]">2 500 F</strong>
-                </span>
-                <span className="px-3 py-1.5 rounded-xl bg-[#F6F0E6]/10 text-[#F6F0E6]">
-                  1 L : <strong className="text-[#E5D2A3]">4 500 F</strong>
-                </span>
-              </div>
+              {priceHighlights.length > 0 && (
+                <div className="mt-6 inline-flex flex-wrap items-center gap-2.5 p-2 rounded-2xl bg-[#0D261C]/70 border border-[#C6A45B]/35 text-xs">
+                  {priceHighlights.map(({ volumeMl, priceFcfa }) => (
+                    <span key={volumeMl} className="px-3 py-1.5 rounded-xl bg-[#F6F0E6]/10 text-[#F6F0E6]">
+                      {volumeMl === 1000 ? '1 L' : `${volumeMl} ml`} :{' '}
+                      <strong className="text-[#E5D2A3]">{formatFcfa(priceFcfa)}</strong>
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-8 flex flex-wrap items-center gap-4">
                 <Link

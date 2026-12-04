@@ -8,6 +8,7 @@ import { createOrder, trackOrderSecurely } from '../services/order.service';
 import { initiateOrderPayment } from '../services/payment/payment.service';
 import { renderInvoiceHtml } from '../services/invoice.service';
 import { buildOrderWhatsAppMessage, buildWhatsAppUrl } from '../services/whatsapp.service';
+import { sendNewOrderResendAlert } from '../services/email.service';
 
 const router = Router();
 
@@ -44,6 +45,9 @@ router.post(
       ...req.body,
       customerEmail: req.body.customerEmail || null,
     });
+
+    // La commande est déjà enregistrée : l'email ne doit jamais bloquer le paiement.
+    void sendNewOrderResendAlert(order);
 
     // Initie automatiquement l'enregistrement de paiement selon le mode choisi
     const payment = await initiateOrderPayment({

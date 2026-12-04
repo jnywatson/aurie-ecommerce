@@ -34,7 +34,7 @@ services:
       - key: RESEND_API_KEY
         sync: false
       - key: PERSONAL_ALERT_EMAIL
-        value: "contact@aurie.site"
+        value: "joanyadelakoun.ja@gmail.com"
       - key: CORS_ORIGIN
         value: https://adelakoun.site,https://www.adelakoun.site,https://aurie-9r79.onrender.com
       - key: APP_URL
