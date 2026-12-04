@@ -20,7 +20,7 @@ const FAQS: FaqItem[] = [
   {
     category: 'Produits & Qualité',
     q: 'Quelle est la différence entre la 1ère pression (Vierge) et la 2ème pression à froid ?',
-    a: 'La 1ère pression à froid (Vierge) est extraite en premier passage : très douce et riche en nutriments, elle est idéale pour le visage, la peau sensible, les cheveux, les massages et la cuisine délicate (250 ml à 1 500 F, 500 ml à 2 800 F, 1 L à 5 000 F). La 2ème pression à froid est notre gamme polyvalente quotidienne, plébiscitée pour la cuisine saine, les fritures, les soins corps/cheveux et toute la famille (250 ml à 1 300 F, 500 ml à 2 500 F, 1 L à 4 500 F).',
+    a: 'La 1ère pression à froid (Vierge) est extraite en premier passage : très douce et riche en nutriments, elle est idéale pour le visage, la peau sensible, les cheveux, les massages et la cuisine délicate. La 2ème pression à froid est notre gamme polyvalente quotidienne, plébiscitée pour la cuisine saine, les fritures, les soins corps/cheveux et toute la famille. Consultez la boutique pour les formats et prix à jour.',
   },
   {
     category: 'Produits & Qualité',

@@ -30,10 +30,17 @@ const FALLBACK_SETTINGS: StoreSettings = {
     CASH_ON_DELIVERY: false,
   },
   activePaymentProvider: 'feexpay',
-  announcementBar:
-    'Huile de Coco AURIE 100% Naturelle • 250ml (1 300F), 500ml (2 500F), 1L (4 500F) • Livraison à partir de 500 FCFA',
+  announcementBar: 'Huile de Coco AURIE 100% Naturelle • Formats disponibles dans la boutique • Livraison à partir de 500 FCFA',
   isDemoBannerVisible: false,
 };
+
+function removeStaticFormatPrices(message: string | null | undefined) {
+  if (!message) return message;
+  return message.replace(
+    /250\s*ml\s*\([^)]*\)\s*,\s*500\s*ml\s*\([^)]*\)\s*,\s*1\s*l\s*\([^)]*\)/i,
+    'formats 250 ml, 500 ml et 1 L'
+  );
+}
 
 interface StoreContextValue {
   settings: StoreSettings;
@@ -60,7 +67,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         apiRequest<{ settings: StoreSettings }>('/storefront/settings'),
         apiRequest<{ zones: DeliveryZone[] }>('/storefront/delivery-zones'),
       ]);
-      if (settingsRes.settings) setSettings(settingsRes.settings);
+      if (settingsRes.settings) {
+        setSettings({
+          ...settingsRes.settings,
+          announcementBar: removeStaticFormatPrices(settingsRes.settings.announcementBar),
+        });
+      }
       if (zonesRes.zones) setDeliveryZones(zonesRes.zones);
     } catch {
       // Conserver fallback élégant

@@ -326,7 +326,7 @@ export function HomePage() {
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { src: '/images/aurie/tarifs-officiels.jpg', alt: 'Tarifs officiels AURIE 250ml 1300F, 500ml 2500F, 1L 4500F' },
+            { src: '/images/aurie/gamme-3-formats-studio.jpg', alt: 'Les trois formats de la gamme AURIE' },
             { src: '/images/aurie/affiche-peau-beaute.jpg', alt: 'Soin peau naturelle AURIE' },
             { src: '/images/aurie/affiche-cooking.jpg', alt: 'Cuisine saine à l’huile de coco AURIE' },
             { src: '/images/aurie/affiche-massage-spa.jpg', alt: 'Massage, soins cheveux et bien-être AURIE' },
