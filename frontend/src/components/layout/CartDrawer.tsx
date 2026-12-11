@@ -6,6 +6,7 @@ import { formatFcfa } from '../../lib/format';
 import {
   buildCartWhatsAppMessage,
   buildWhatsAppLink,
+  notifyCheckoutActionSilently,
   notifyWhatsAppClickSilently,
 } from '../../lib/whatsapp';
 
@@ -156,7 +157,15 @@ export function CartDrawer() {
             <div className="grid grid-cols-1 gap-2.5 pt-1">
               <Link
                 to="/commander"
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => {
+                  notifyCheckoutActionSilently({
+                    action: 'commander_maintenant_panier',
+                    buttonLabel: 'Commander maintenant',
+                    items,
+                    estimatedTotalFcfa: subtotalFcfa,
+                  });
+                  setDrawerOpen(false);
+                }}
                 className="flex items-center justify-center gap-2 w-full py-3.5 rounded-full bg-[#143628] text-[#F6F0E6] text-xs font-semibold uppercase tracking-[0.16em] hover:bg-[#0D261C] transition"
               >
                 <span>Commander maintenant</span>

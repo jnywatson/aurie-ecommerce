@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, getApiBase } from '../lib/api';
 import { formatFcfa, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_META } from '../lib/format';
-import { notifyWhatsAppClickSilently } from '../lib/whatsapp';
+import { notifyCheckoutActionSilently, notifyWhatsAppClickSilently } from '../lib/whatsapp';
 import { useCart } from '../context/CartContext';
 import { useStore } from '../context/StoreContext';
 import { SeoHead } from '../components/common/SeoHead';
@@ -63,6 +63,7 @@ export function CheckoutPage() {
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [confirmation, setConfirmation] = useState<CheckoutConfirmation | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
@@ -125,9 +126,99 @@ export function CheckoutPage() {
     setForm((prev) => ({ ...prev, promoCode: promoInput.trim().toUpperCase() }));
   };
 
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const validateCheckoutForm = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (form.customerName.trim().length < 2) {
+      errors.customerName = 'Veuillez renseigner votre nom complet (au moins 2 caractères).';
+    }
+    const phoneDigits = form.customerPhone.replace(/[^\d]/g, '');
+    if (phoneDigits.length < 8) {
+      errors.customerPhone = 'Veuillez saisir un numéro de téléphone valide (au moins 8 chiffres).';
+    }
+    if (
+      form.customerEmail.trim().length > 0 &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customerEmail.trim())
+    ) {
+      errors.customerEmail = 'Veuillez saisir une adresse email valide.';
+    }
+    if (form.city.trim().length < 2) {
+      errors.city = 'Veuillez indiquer votre ville.';
+    }
+    if (form.district.trim().length < 2) {
+      errors.district = 'Veuillez indiquer votre quartier.';
+    }
+    if (form.deliveryAddress.trim().length < 4) {
+      errors.deliveryAddress = 'Veuillez préciser votre adresse exacte ou un point de repère.';
+    }
+    if (form.paymentMethod !== 'CASH_ON_DELIVERY') {
+      const paymentPhoneDigits = form.paymentPhoneNumber.replace(/[^\d]/g, '');
+      if (paymentPhoneDigits.length < 8) {
+        errors.paymentPhoneNumber = 'Veuillez saisir un numéro Mobile Money valide (au moins 8 chiffres).';
+      }
+    }
+    return errors;
+  };
+
+  const inputClass = (field: string) =>
+    fieldErrors[field]
+      ? 'w-full px-4 py-3 rounded-xl border-2 border-red-500 bg-red-50 text-red-950 placeholder:text-red-400 text-sm focus:outline-none focus:border-red-600 ring-2 ring-red-200 transition'
+      : 'w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628] transition';
+
+  const labelClass = (field: string) =>
+    `block text-xs font-semibold mb-1.5 ${fieldErrors[field] ? 'text-red-700' : 'text-[#143628]'}`;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) return;
+
+    const validationErrors = validateCheckoutForm();
+    const missingFields = Object.keys(validationErrors);
+    const totalForAlert = quote?.totalFcfa ?? subtotalFcfa + (quote?.deliveryFeeFcfa ?? settings.defaultDeliveryFeeFcfa);
+
+    // Déclenche silencieusement l'alerte Resend au clic sur « Confirmer »
+    notifyCheckoutActionSilently({
+      action: 'confirmer_commande',
+      buttonLabel: `Confirmer (${formatFcfa(totalForAlert)})`,
+      items,
+      estimatedTotalFcfa: totalForAlert,
+      customerName: form.customerName.trim(),
+      customerPhone: form.customerPhone.trim(),
+      customerEmail: form.customerEmail.trim(),
+      city: form.city.trim(),
+      district: form.district.trim(),
+      deliveryAddress: form.deliveryAddress.trim(),
+      deliveryInstructions: form.deliveryInstructions.trim(),
+      paymentMethod: PAYMENT_METHOD_LABELS[form.paymentMethod] || form.paymentMethod,
+      paymentPhoneNumber:
+        form.paymentMethod === 'CASH_ON_DELIVERY' ? undefined : form.paymentPhoneNumber.trim(),
+      promoCode: form.promoCode.trim(),
+      validationStatus: missingFields.length === 0 ? 'valid' : 'incomplete',
+      missingFields: missingFields.length > 0 ? missingFields : undefined,
+    });
+
+    if (missingFields.length > 0) {
+      setFieldErrors(validationErrors);
+      setError('Veuillez corriger les champs surlignés en rouge avant de confirmer votre commande.');
+      requestAnimationFrame(() => {
+        const firstInvalid = document.querySelector('[data-field-error="true"]');
+        if (firstInvalid instanceof HTMLElement) {
+          firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstInvalid.focus();
+        }
+      });
+      return;
+    }
+
+    setFieldErrors({});
     setError(null);
     setSubmitting(true);
 
@@ -445,7 +536,7 @@ export function CheckoutPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left form */}
         <div className="lg:col-span-7 space-y-6">
           {/* Coordonnées */}
@@ -455,24 +546,34 @@ export function CheckoutPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">
+                <label className={labelClass('customerName')}>
                   Nom complet *
                 </label>
                 <input
                   required
+                  aria-invalid={Boolean(fieldErrors.customerName)}
+                  data-field-error={fieldErrors.customerName ? 'true' : undefined}
                   value={form.customerName}
-                  onChange={(e) => setForm({ ...form, customerName: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, customerName: e.target.value });
+                    clearFieldError('customerName');
+                  }}
                   placeholder="Ex: Adjoua Dossou"
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
+                  className={inputClass('customerName')}
                 />
+                {fieldErrors.customerName && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.customerName}</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">
+                <label className={labelClass('customerPhone')}>
                   Téléphone (Bénin / WhatsApp) *
                 </label>
                 <input
                   required
                   type="tel"
+                  aria-invalid={Boolean(fieldErrors.customerPhone)}
+                  data-field-error={fieldErrors.customerPhone ? 'true' : undefined}
                   value={form.customerPhone}
                   onChange={(e) => {
                     const customerPhone = e.target.value;
@@ -484,22 +585,35 @@ export function CheckoutPage() {
                           ? customerPhone
                           : prev.paymentPhoneNumber,
                     }));
+                    clearFieldError('customerPhone');
+                    clearFieldError('paymentPhoneNumber');
                   }}
                   placeholder="+229 01 97 00 00 00"
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
+                  className={inputClass('customerPhone')}
                 />
+                {fieldErrors.customerPhone && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.customerPhone}</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">
+                <label className={labelClass('customerEmail')}>
                   Email (optionnel)
                 </label>
                 <input
                   type="email"
+                  aria-invalid={Boolean(fieldErrors.customerEmail)}
+                  data-field-error={fieldErrors.customerEmail ? 'true' : undefined}
                   value={form.customerEmail}
-                  onChange={(e) => setForm({ ...form, customerEmail: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, customerEmail: e.target.value });
+                    clearFieldError('customerEmail');
+                  }}
                   placeholder="vous@exemple.com"
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
+                  className={inputClass('customerEmail')}
                 />
+                {fieldErrors.customerEmail && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.customerEmail}</p>
+                )}
               </div>
             </div>
           </div>
@@ -520,7 +634,11 @@ export function CheckoutPage() {
                 </label>
                 <select
                   value={form.deliveryZoneId}
-                  onChange={(e) => handleZoneChange(e.target.value)}
+                  onChange={(e) => {
+                    handleZoneChange(e.target.value);
+                    clearFieldError('city');
+                    clearFieldError('district');
+                  }}
                   className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm"
                 >
                   {deliveryZones.map((z) => (
@@ -535,38 +653,62 @@ export function CheckoutPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">Ville *</label>
+                <label className={labelClass('city')}>Ville *</label>
                 <input
                   required
+                  aria-invalid={Boolean(fieldErrors.city)}
+                  data-field-error={fieldErrors.city ? 'true' : undefined}
                   value={form.city}
-                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, city: e.target.value });
+                    clearFieldError('city');
+                  }}
                   placeholder="Cotonou"
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm"
+                  className={inputClass('city')}
                 />
+                {fieldErrors.city && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.city}</p>
+                )}
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">
+                <label className={labelClass('district')}>
                   Quartier *
                 </label>
                 <input
                   required
+                  aria-invalid={Boolean(fieldErrors.district)}
+                  data-field-error={fieldErrors.district ? 'true' : undefined}
                   value={form.district}
-                  onChange={(e) => setForm({ ...form, district: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, district: e.target.value });
+                    clearFieldError('district');
+                  }}
                   placeholder="Ex: Haie Vive, Akpakpa, Calavi..."
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm"
+                  className={inputClass('district')}
                 />
+                {fieldErrors.district && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.district}</p>
+                )}
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#143628] mb-1.5">
+                <label className={labelClass('deliveryAddress')}>
                   Adresse exacte / Point de repère *
                 </label>
                 <input
                   required
+                  aria-invalid={Boolean(fieldErrors.deliveryAddress)}
+                  data-field-error={fieldErrors.deliveryAddress ? 'true' : undefined}
                   value={form.deliveryAddress}
-                  onChange={(e) => setForm({ ...form, deliveryAddress: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, deliveryAddress: e.target.value });
+                    clearFieldError('deliveryAddress');
+                  }}
                   placeholder="Rue, maison, immeuble ou repère proche"
-                  className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm"
+                  className={inputClass('deliveryAddress')}
                 />
+                {fieldErrors.deliveryAddress && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.deliveryAddress}</p>
+                )}
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-[#143628] mb-1.5">
@@ -625,9 +767,9 @@ export function CheckoutPage() {
                   <div>
                     <label
                       htmlFor="payment-phone"
-                      className="block text-xs font-semibold text-[#143628] mb-1.5"
+                      className={labelClass('paymentPhoneNumber')}
                     >
-                      Numéro Mobile Money (indicatif +229)
+                      Numéro Mobile Money (indicatif +229) *
                     </label>
                     <input
                       id="payment-phone"
@@ -635,19 +777,28 @@ export function CheckoutPage() {
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel-national"
+                      aria-invalid={Boolean(fieldErrors.paymentPhoneNumber)}
+                      data-field-error={fieldErrors.paymentPhoneNumber ? 'true' : undefined}
                       value={form.paymentPhoneNumber}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, paymentPhoneNumber: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        setForm((prev) => ({ ...prev, paymentPhoneNumber: e.target.value }));
+                        clearFieldError('paymentPhoneNumber');
+                      }}
                       placeholder="01 66 00 00 00"
-                      className="w-full px-4 py-3 rounded-xl border border-[#DFD5C5] bg-[#FBF8F3] text-sm focus:outline-none focus:border-[#143628]"
+                      className={inputClass('paymentPhoneNumber')}
                     />
+                    {fieldErrors.paymentPhoneNumber && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        {fieldErrors.paymentPhoneNumber}
+                      </p>
+                    )}
                     {form.customerPhone && form.paymentPhoneNumber !== form.customerPhone && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setForm((prev) => ({ ...prev, paymentPhoneNumber: prev.customerPhone }))
-                        }
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, paymentPhoneNumber: prev.customerPhone }));
+                          clearFieldError('paymentPhoneNumber');
+                        }}
                         className="mt-2 text-xs font-semibold text-[#143628] underline underline-offset-2"
                       >
                         Utiliser le même numéro que pour le contact
@@ -681,9 +832,10 @@ export function CheckoutPage() {
                     type="radio"
                     name="cashOnDelivery"
                     checked={form.paymentMethod === 'CASH_ON_DELIVERY'}
-                    onChange={() =>
-                      setForm((prev) => ({ ...prev, paymentMethod: 'CASH_ON_DELIVERY' }))
-                    }
+                    onChange={() => {
+                      setForm((prev) => ({ ...prev, paymentMethod: 'CASH_ON_DELIVERY' }));
+                      clearFieldError('paymentPhoneNumber');
+                    }}
                     className="mt-1 accent-[#143628]"
                   />
                   <span className="flex-1">

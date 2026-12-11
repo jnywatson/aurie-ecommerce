@@ -6,7 +6,10 @@ import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
 import { calculateOrderTotals } from '../services/order.service';
 import { createAdminNotification } from '../services/notification.service';
-import { sendSilentWhatsAppResendAlert } from '../services/email.service';
+import {
+  sendSilentCheckoutActionResendAlert,
+  sendSilentWhatsAppResendAlert,
+} from '../services/email.service';
 import { sanitizeText } from '../utils/sanitize';
 import { normalizeBeninPhone } from '../utils/phone';
 
@@ -423,6 +426,86 @@ router.post(
         payload.estimatedTotalFcfa && payload.estimatedTotalFcfa > 0
           ? `Intention WhatsApp (${payload.estimatedTotalFcfa} FCFA) — ${payload.messagePreview.slice(0, 120)}`
           : `Intention WhatsApp — ${payload.messagePreview.slice(0, 120)}`,
+      link: '/aurie/orders',
+    });
+  })
+);
+
+const checkoutNotifySchema = z.object({
+  action: z.enum(['commander_maintenant_panier', 'confirmer_commande']),
+  buttonLabel: z.string().min(1).max(120),
+  pageUrl: z.string().max(500).optional(),
+  estimatedTotalFcfa: z.coerce.number().min(0).optional(),
+  customerName: z.string().max(120).optional(),
+  customerPhone: z.string().max(40).optional(),
+  customerEmail: z.string().max(150).optional(),
+  city: z.string().max(80).optional(),
+  district: z.string().max(100).optional(),
+  deliveryAddress: z.string().max(250).optional(),
+  deliveryInstructions: z.string().max(500).optional(),
+  paymentMethod: z.string().max(60).optional(),
+  paymentPhoneNumber: z.string().max(40).optional(),
+  promoCode: z.string().max(40).optional(),
+  validationStatus: z.enum(['valid', 'incomplete']).optional(),
+  missingFields: z.array(z.string().max(80)).max(20).optional(),
+  itemsSummary: z
+    .array(
+      z.object({
+        name: z.string().max(200),
+        variantLabel: z.string().max(120).optional(),
+        quantity: z.coerce.number().int().min(1),
+        unitPriceFcfa: z.coerce.number().min(0),
+      })
+    )
+    .optional(),
+});
+
+/**
+ * Endpoint silencieux déclenché derrière les boutons « Commander maintenant » (panier)
+ * et « Confirmer » (page de commande). Envoie une alerte Resend sans bloquer le client.
+ */
+router.post(
+  '/checkout-notify',
+  validateBody(checkoutNotifySchema),
+  asyncHandler(async (req, res) => {
+    const payload = {
+      action: req.body.action as 'commander_maintenant_panier' | 'confirmer_commande',
+      buttonLabel: sanitizeText(req.body.buttonLabel),
+      pageUrl: req.body.pageUrl ? sanitizeText(req.body.pageUrl) : undefined,
+      estimatedTotalFcfa: req.body.estimatedTotalFcfa,
+      customerName: req.body.customerName ? sanitizeText(req.body.customerName) : undefined,
+      customerPhone: req.body.customerPhone ? sanitizeText(req.body.customerPhone) : undefined,
+      customerEmail: req.body.customerEmail ? sanitizeText(req.body.customerEmail) : undefined,
+      city: req.body.city ? sanitizeText(req.body.city) : undefined,
+      district: req.body.district ? sanitizeText(req.body.district) : undefined,
+      deliveryAddress: req.body.deliveryAddress ? sanitizeText(req.body.deliveryAddress) : undefined,
+      deliveryInstructions: req.body.deliveryInstructions
+        ? sanitizeText(req.body.deliveryInstructions)
+        : undefined,
+      paymentMethod: req.body.paymentMethod ? sanitizeText(req.body.paymentMethod) : undefined,
+      paymentPhoneNumber: req.body.paymentPhoneNumber
+        ? sanitizeText(req.body.paymentPhoneNumber)
+        : undefined,
+      promoCode: req.body.promoCode ? sanitizeText(req.body.promoCode) : undefined,
+      validationStatus: req.body.validationStatus as 'valid' | 'incomplete' | undefined,
+      missingFields: Array.isArray(req.body.missingFields)
+        ? req.body.missingFields.map((f: string) => sanitizeText(f))
+        : undefined,
+      itemsSummary: req.body.itemsSummary,
+      ipAddress: req.ip || req.socket.remoteAddress || undefined,
+      userAgent: req.headers['user-agent'],
+    };
+
+    res.status(204).end();
+
+    void sendSilentCheckoutActionResendAlert(payload);
+    void createAdminNotification({
+      type: NotificationType.NEW_ORDER,
+      title: `Clic ${payload.buttonLabel}`,
+      message:
+        payload.customerName || payload.customerPhone
+          ? `${payload.customerName || 'Client'} (${payload.customerPhone || 'sans tél.'}) — ${payload.estimatedTotalFcfa ?? 0} FCFA`
+          : `Intention de commande (${payload.estimatedTotalFcfa ?? 0} FCFA)`,
       link: '/aurie/orders',
     });
   })

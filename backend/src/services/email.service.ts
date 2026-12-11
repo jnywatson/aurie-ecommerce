@@ -13,6 +13,28 @@ export interface WhatsAppAlertEmailInput {
   userAgent?: string;
 }
 
+export interface CheckoutActionAlertEmailInput {
+  action: 'commander_maintenant_panier' | 'confirmer_commande';
+  buttonLabel: string;
+  pageUrl?: string;
+  estimatedTotalFcfa?: number;
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  city?: string;
+  district?: string;
+  deliveryAddress?: string;
+  deliveryInstructions?: string;
+  paymentMethod?: string;
+  paymentPhoneNumber?: string;
+  promoCode?: string;
+  validationStatus?: 'valid' | 'incomplete';
+  missingFields?: string[];
+  itemsSummary?: Array<{ name: string; variantLabel?: string; quantity: number; unitPriceFcfa: number }>;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
 export interface NewOrderEmailInput {
   orderNumber: string;
   customerName: string;
@@ -239,6 +261,154 @@ export async function sendSilentWhatsAppResendAlert(
     return { sent: true };
   } catch (err) {
     logger.warn('Resend network error for WhatsApp alert', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return { sent: false, reason: 'Erreur réseau Resend' };
+  }
+}
+
+/**
+ * Envoie silencieusement une alerte email via Resend lorsqu'un client clique sur
+ * « Commander maintenant » (panier) ou « Confirmer » (page commande).
+ * Ne bloque jamais l'utilisateur et n'expose rien au frontend.
+ */
+export async function sendSilentCheckoutActionResendAlert(
+  input: CheckoutActionAlertEmailInput
+): Promise<{ sent: boolean; reason?: string }> {
+  const to = env.PERSONAL_ALERT_EMAIL;
+  if (!to) {
+    return { sent: false, reason: 'PERSONAL_ALERT_EMAIL non défini' };
+  }
+
+  const nowStr = new Intl.DateTimeFormat('fr-FR', {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  }).format(new Date());
+
+  const money = (value: number) =>
+    `${value.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ')} FCFA`;
+
+  const actionTitle =
+    input.action === 'commander_maintenant_panier'
+      ? 'Clic « Commander maintenant » (Panier)'
+      : 'Clic « Confirmer » (Formulaire de commande)';
+
+  const rows: Array<[string, string]> = [
+    ['Date / Heure', nowStr],
+    ['Bouton cliqué', input.buttonLabel],
+  ];
+
+  if (typeof input.estimatedTotalFcfa === 'number' && input.estimatedTotalFcfa > 0) {
+    rows.push(['Montant estimé', money(input.estimatedTotalFcfa)]);
+  }
+  if (input.customerName) rows.push(['Nom client', input.customerName]);
+  if (input.customerPhone) rows.push(['Téléphone', input.customerPhone]);
+  if (input.customerEmail) rows.push(['Email', input.customerEmail]);
+  if (input.city || input.district || input.deliveryAddress) {
+    const addressParts = [input.deliveryAddress, input.district, input.city].filter(Boolean);
+    rows.push(['Livraison', addressParts.join(', ')]);
+  }
+  if (input.deliveryInstructions) rows.push(['Instructions', input.deliveryInstructions]);
+  if (input.paymentMethod) rows.push(['Mode de paiement', input.paymentMethod]);
+  if (input.paymentPhoneNumber) rows.push(['N° Mobile Money', input.paymentPhoneNumber]);
+  if (input.promoCode) rows.push(['Code promo', input.promoCode]);
+  if (input.validationStatus) {
+    rows.push([
+      'État du formulaire',
+      input.validationStatus === 'valid'
+        ? 'Complet (validation OK)'
+        : `Incomplet (${(input.missingFields || []).join(', ') || 'champs manquants'})`,
+    ]);
+  }
+  if (input.pageUrl) rows.push(['Page', input.pageUrl]);
+
+  const rowsHtml = rows
+    .map(
+      ([label, value]) =>
+        `<tr><td style="padding:8px 12px;font-weight:bold;color:#143628;border-bottom:1px solid #f0e9dc;">${escapeHtml(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #f0e9dc;">${escapeHtml(value)}</td></tr>`
+    )
+    .join('');
+
+  const itemsHtml =
+    input.itemsSummary && input.itemsSummary.length > 0
+      ? `<h3 style="color:#143628;margin:16px 0 8px;">Articles dans le panier</h3>
+         <ul style="padding-left:18px;margin:0;color:#333;">
+           ${input.itemsSummary
+             .map(
+               (i) =>
+                 `<li><strong>${escapeHtml(i.name)}</strong> ${
+                   i.variantLabel ? `(${escapeHtml(i.variantLabel)})` : ''
+                 } × ${i.quantity} — ${money(i.unitPriceFcfa * i.quantity)}</li>`
+             )
+             .join('')}
+         </ul>`
+      : '';
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;border:1px solid #e7dfd1;border-radius:12px;overflow:hidden;">
+      <div style="background:#143628;color:#F6F0E6;padding:20px 24px;">
+        <h2 style="margin:0;font-size:18px;letter-spacing:0.08em;">AURIE — ${escapeHtml(actionTitle)}</h2>
+        <p style="margin:6px 0 0;font-size:12px;color:#C6A45B;">Notification automatique Resend</p>
+      </div>
+      <div style="padding:24px;background:#ffffff;font-size:14px;line-height:1.6;color:#18221D;">
+        <p>Un client vient de cliquer sur <strong>${escapeHtml(input.buttonLabel)}</strong> sur la boutique AURIE.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;background:#FBF8F3;border-radius:8px;">
+          ${rowsHtml}
+        </table>
+        ${itemsHtml}
+      </div>
+    </div>
+  `;
+
+  if (!env.RESEND_API_KEY || env.RESEND_API_KEY.trim().length < 5) {
+    logger.info('Checkout action Resend alert logged (RESEND_API_KEY non configurée)', {
+      to,
+      action: input.action,
+      estimatedTotalFcfa: input.estimatedTotalFcfa,
+    });
+    return { sent: false, reason: 'RESEND_API_KEY non configurée' };
+  }
+
+  try {
+    const subjectAmount =
+      typeof input.estimatedTotalFcfa === 'number' && input.estimatedTotalFcfa > 0
+        ? ` — ${money(input.estimatedTotalFcfa)}`
+        : '';
+    const subjectCustomer = input.customerName ? ` (${input.customerName})` : '';
+
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM_EMAIL,
+        to: [to],
+        subject: `[AURIE] ${actionTitle}${subjectCustomer}${subjectAmount}`,
+        html,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      logger.warn('Resend API error for checkout action alert', {
+        status: response.status,
+        action: input.action,
+        errText,
+      });
+      return { sent: false, reason: `Resend HTTP ${response.status}` };
+    }
+
+    logger.info('Silent Resend email sent for checkout action', {
+      to,
+      action: input.action,
+    });
+    return { sent: true };
+  } catch (err) {
+    logger.warn('Resend network error for checkout action alert', {
+      action: input.action,
       error: err instanceof Error ? err.message : String(err),
     });
     return { sent: false, reason: 'Erreur réseau Resend' };

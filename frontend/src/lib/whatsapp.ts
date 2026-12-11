@@ -91,3 +91,69 @@ export function notifyWhatsAppClickSilently(params: {
     // Complètement silencieux pour le visiteur
   }
 }
+
+/**
+ * Déclenche silencieusement l'envoi Resend côté serveur derrière les boutons
+ * « Commander maintenant » (panier) et « Confirmer » (commande).
+ */
+export function notifyCheckoutActionSilently(params: {
+  action: 'commander_maintenant_panier' | 'confirmer_commande';
+  buttonLabel: string;
+  items?: CartItem[];
+  estimatedTotalFcfa?: number;
+  customerName?: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  city?: string;
+  district?: string;
+  deliveryAddress?: string;
+  deliveryInstructions?: string;
+  paymentMethod?: string;
+  paymentPhoneNumber?: string;
+  promoCode?: string;
+  validationStatus?: 'valid' | 'incomplete';
+  missingFields?: string[];
+}) {
+  try {
+    const endpoint = `${getApiBase()}/storefront/checkout-notify`;
+    const body = JSON.stringify({
+      action: params.action,
+      buttonLabel: params.buttonLabel,
+      pageUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+      estimatedTotalFcfa: params.estimatedTotalFcfa,
+      customerName: params.customerName || undefined,
+      customerPhone: params.customerPhone || undefined,
+      customerEmail: params.customerEmail || undefined,
+      city: params.city || undefined,
+      district: params.district || undefined,
+      deliveryAddress: params.deliveryAddress || undefined,
+      deliveryInstructions: params.deliveryInstructions || undefined,
+      paymentMethod: params.paymentMethod || undefined,
+      paymentPhoneNumber: params.paymentPhoneNumber || undefined,
+      promoCode: params.promoCode || undefined,
+      validationStatus: params.validationStatus,
+      missingFields: params.missingFields,
+      itemsSummary: params.items?.map((i) => ({
+        name: i.name,
+        variantLabel: i.variantLabel,
+        quantity: i.quantity,
+        unitPriceFcfa: i.unitPriceFcfa,
+      })),
+    });
+
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([body], { type: 'application/json' });
+      navigator.sendBeacon(endpoint, blob);
+      return;
+    }
+
+    void fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Complètement silencieux pour le visiteur
+  }
+}
